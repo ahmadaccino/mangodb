@@ -50,7 +50,7 @@
     "flatted": "^3.3.3",
     "input-otp": "^1.4.2",
     "jotai": "^2.12.4",
-    "kerberos": "^2.2.2",
+    "kerberos": "^7.0.0",
     "lucide-react": "^0.534.0",
     "mongodb": "^6.18.0",
     "mongoose": "^8.17.0",
