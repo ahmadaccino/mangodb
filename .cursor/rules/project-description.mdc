@@ -1,0 +1,9 @@
+---
+alwaysApply: true
+---
+
+This app MangoDB
+
+is a mongo db gui client made in electron, shadcn, tailwind, react, vite
+
+all mongo queries are done on the electron node side of things and it sends the result of that query to the frontend
