@@ -2,7 +2,7 @@ import { atom } from "jotai";
 
 export type ViewMode = "table" | "json" | "tree";
 
-export interface TabViewState {
+interface TabViewState {
   mode: ViewMode;
   /** Stack of keys/indices navigated into for table drill-down */
   tablePath: string[];
@@ -13,7 +13,3 @@ export interface TabViewState {
 export type ResultViewState = Record<string, TabViewState>;
 
 export const resultViewStateAtom = atom<ResultViewState>({});
-
-
-
-

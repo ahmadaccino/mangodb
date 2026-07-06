@@ -1,0 +1,23 @@
+{
+  "$schema": "https://unpkg.com/knip@latest/schema.json",
+  "entry": ["src/main.tsx", "electron/main.ts", "electron/preload.ts"],
+  "project": ["src/**/*.{ts,tsx}", "electron/**/*.ts"],
+  "ignore": ["src/components/ui/**"],
+  "ignoreDependencies": [
+    "@radix-ui/*",
+    "embla-carousel-react",
+    "input-otp",
+    "react-day-picker",
+    "date-fns",
+    "recharts",
+    "vaul",
+    "sonner",
+    "next-themes",
+    "cmdk",
+    "react-hook-form",
+    "@hookform/resolvers",
+    "zod",
+    "tailwindcss",
+    "tw-animate-css"
+  ]
+}

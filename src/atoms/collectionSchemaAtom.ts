@@ -12,15 +12,3 @@ export type SchemaState = {
 export type CollectionSchemasMap = Record<string, SchemaState>;
 
 export const collectionSchemasAtom = atom<CollectionSchemasMap>({});
-
-// Helper function to get a schema key
-export function getSchemaKey(
-  connectionUri: string,
-  collectionName: string
-): string {
-  return `${connectionUri}::${collectionName}`;
-}
-
-
-
-
