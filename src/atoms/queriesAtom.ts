@@ -1,5 +1,6 @@
 import { localJsonStorage as localJSONStorage } from "@/lib/utils";
 import { atomWithStorage } from "jotai/utils";
+import type { ConnectionType } from "./mongoConnectionsAtom";
 
 export type QueryTab = {
   id: string;
@@ -10,6 +11,7 @@ export type QueryTab = {
   label: string;
   query: string;
   connectionUri: string;
+  connectionType?: ConnectionType;
 };
 
 // All query tabs

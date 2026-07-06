@@ -328,8 +328,9 @@ export function MongoQueryEditor({
   readOnly = false,
   onValidationChange,
 }: MongoQueryEditorProps) {
+  const isDynamo = tab?.connectionType === "dynamodb";
   const { schema, loading, error, refresh, collectionName } =
-    useCollectionSchema(tab);
+    useCollectionSchema(isDynamo ? undefined : tab);
   const monacoRef = useRef<MonacoType | null>(null);
   const editorRef = useRef<editor.IStandaloneCodeEditor | null>(null);
   const disposablesRef = useRef<IDisposable[]>([]);
@@ -383,18 +384,12 @@ export function MongoQueryEditor({
       const hasUpdate = /\.update(One|Many)?\s*\(/.test(textUntilPosition);
       const hasDelete = /\.delete(One|Many)?\s*\(/.test(textUntilPosition);
 
-      // Count open brackets/parens to understand nesting
-      let parenDepth = 0;
+      // Count open brackets to understand nesting
       let bracketDepth = 0;
-      let braceDepth = 0;
 
       for (const char of textUntilPosition) {
-        if (char === "(") parenDepth++;
-        if (char === ")") parenDepth--;
         if (char === "[") bracketDepth++;
         if (char === "]") bracketDepth--;
-        if (char === "{") braceDepth++;
-        if (char === "}") braceDepth--;
       }
 
       // Check if we're inside an operator value (e.g., after $gte:)
@@ -884,103 +879,113 @@ export function MongoQueryEditor({
     ? loading
       ? "loading"
       : error
-      ? "error"
-      : schema
-      ? "ready"
-      : "none"
+        ? "error"
+        : schema
+          ? "ready"
+          : "none"
     : "no-collection";
 
   return (
     <div className="relative h-full flex flex-col">
       {/* Schema status bar */}
-      <div className="flex items-center justify-between px-3 py-1.5 bg-muted/50 border-b text-xs">
-        <div className="flex items-center gap-2">
-          <Database className="h-3.5 w-3.5 text-muted-foreground" />
-          {collectionName ? (
-            <span className="text-muted-foreground">
-              Collection:{" "}
-              <span className="font-medium text-foreground">
-                {collectionName}
+      {isDynamo ? (
+        <div className="flex items-center px-3 py-1.5 bg-muted/50 border-b text-xs">
+          <Database className="h-3.5 w-3.5 text-muted-foreground mr-2" />
+          <span className="text-muted-foreground">
+            DynamoDB &middot; PartiQL
+          </span>
+        </div>
+      ) : (
+        <div className="flex items-center justify-between px-3 py-1.5 bg-muted/50 border-b text-xs">
+          <div className="flex items-center gap-2">
+            <Database className="h-3.5 w-3.5 text-muted-foreground" />
+            {collectionName ? (
+              <span className="text-muted-foreground">
+                Collection:{" "}
+                <span className="font-medium text-foreground">
+                  {collectionName}
+                </span>
               </span>
-            </span>
-          ) : (
-            <span className="text-muted-foreground italic">
-              No collection detected in query
-            </span>
-          )}
+            ) : (
+              <span className="text-muted-foreground italic">
+                No collection detected in query
+              </span>
+            )}
+          </div>
+          <div className="flex items-center gap-2">
+            {/* Schema status indicator */}
+            {schemaStatus === "loading" && (
+              <div className="flex items-center gap-1.5 text-muted-foreground">
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                <span>Loading schema...</span>
+              </div>
+            )}
+            {schemaStatus === "error" && (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <div className="flex items-center gap-1.5 text-destructive cursor-help">
+                    <AlertCircle className="h-3.5 w-3.5" />
+                    <span>Schema error</span>
+                  </div>
+                </TooltipTrigger>
+                <TooltipContent>
+                  <p className="max-w-xs">{error}</p>
+                </TooltipContent>
+              </Tooltip>
+            )}
+            {schemaStatus === "ready" && schema && (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <div className="flex items-center gap-1.5 text-green-600 dark:text-green-500 cursor-help">
+                    <CheckCircle2 className="h-3.5 w-3.5" />
+                    <span>
+                      Schema loaded ({Object.keys(schema.fields).length} fields)
+                    </span>
+                  </div>
+                </TooltipTrigger>
+                <TooltipContent>
+                  <p>
+                    Sampled {schema.totalSampled} documents
+                    <br />
+                    Last updated:{" "}
+                    {new Date(schema.timestamp).toLocaleTimeString()}
+                  </p>
+                </TooltipContent>
+              </Tooltip>
+            )}
+            {schemaStatus === "none" && collectionName && (
+              <span className="text-muted-foreground">No schema available</span>
+            )}
+            {/* Refresh button */}
+            {collectionName && (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="h-6 w-6"
+                    onClick={refresh}
+                    disabled={loading}
+                  >
+                    <RefreshCw
+                      className={cn("h-3.5 w-3.5", loading && "animate-spin")}
+                    />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>
+                  <p>Refresh schema</p>
+                </TooltipContent>
+              </Tooltip>
+            )}
+          </div>
         </div>
-        <div className="flex items-center gap-2">
-          {/* Schema status indicator */}
-          {schemaStatus === "loading" && (
-            <div className="flex items-center gap-1.5 text-muted-foreground">
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              <span>Loading schema...</span>
-            </div>
-          )}
-          {schemaStatus === "error" && (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <div className="flex items-center gap-1.5 text-destructive cursor-help">
-                  <AlertCircle className="h-3.5 w-3.5" />
-                  <span>Schema error</span>
-                </div>
-              </TooltipTrigger>
-              <TooltipContent>
-                <p className="max-w-xs">{error}</p>
-              </TooltipContent>
-            </Tooltip>
-          )}
-          {schemaStatus === "ready" && schema && (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <div className="flex items-center gap-1.5 text-green-600 dark:text-green-500 cursor-help">
-                  <CheckCircle2 className="h-3.5 w-3.5" />
-                  <span>
-                    Schema loaded ({Object.keys(schema.fields).length} fields)
-                  </span>
-                </div>
-              </TooltipTrigger>
-              <TooltipContent>
-                <p>
-                  Sampled {schema.totalSampled} documents
-                  <br />
-                  Last updated:{" "}
-                  {new Date(schema.timestamp).toLocaleTimeString()}
-                </p>
-              </TooltipContent>
-            </Tooltip>
-          )}
-          {schemaStatus === "none" && collectionName && (
-            <span className="text-muted-foreground">No schema available</span>
-          )}
-          {/* Refresh button */}
-          {collectionName && (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="h-6 w-6"
-                  onClick={refresh}
-                  disabled={loading}
-                >
-                  <RefreshCw
-                    className={cn("h-3.5 w-3.5", loading && "animate-spin")}
-                  />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>
-                <p>Refresh schema</p>
-              </TooltipContent>
-            </Tooltip>
-          )}
-        </div>
-      </div>
+      )}
       {/* Editor */}
       <div className="flex-1">
         <Editor
           height="100%"
-          defaultLanguage="javascript"
+          defaultLanguage={isDynamo ? "sql" : "javascript"}
+          language={isDynamo ? "sql" : "javascript"}
           options={{
             readOnly,
             minimap: { enabled: false },
@@ -995,18 +1000,14 @@ export function MongoQueryEditor({
             },
             suggestOnTriggerCharacters: true,
             acceptSuggestionOnEnter: "on",
-            wordBasedSuggestions: "off",
+            wordBasedSuggestions: isDynamo ? "currentDocument" : "off",
           }}
           value={value}
           onChange={onChange}
-          onMount={handleEditorMount}
+          onMount={isDynamo ? undefined : handleEditorMount}
           theme="vs-dark"
         />
       </div>
     </div>
   );
 }
-
-
-
-

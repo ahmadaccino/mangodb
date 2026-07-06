@@ -1,3 +1,14 @@
+import {
+  DescribeTableCommand,
+  DynamoDBClient,
+  ListTablesCommand,
+} from "@aws-sdk/client-dynamodb";
+import {
+  DynamoDBDocumentClient,
+  ExecuteStatementCommand,
+  QueryCommand,
+  ScanCommand,
+} from "@aws-sdk/lib-dynamodb";
 import { app, BrowserWindow, ipcMain } from "electron";
 import * as flatted from "flatted";
 import { Int32, Long, MongoClient, ObjectId, UUID } from "mongodb";
@@ -38,8 +49,8 @@ const mongoHelperFunctions = {
     typeof value === "undefined"
       ? Long.fromNumber(0)
       : typeof value === "string"
-      ? Long.fromString(value)
-      : Long.fromNumber(Number(value)),
+        ? Long.fromString(value)
+        : Long.fromNumber(Number(value)),
   NumberInt: (value?: string | number | Int32) =>
     value instanceof Int32 ? value : new Int32(Number(value ?? 0)),
   UUID: (value?: string) => new UUID(value),
@@ -229,16 +240,16 @@ function mergeIntoSchema(
         value instanceof ObjectId
           ? value.toString()
           : value instanceof Date
-          ? value.toISOString()
-          : value instanceof Long || value instanceof Int32
-          ? Number(value)
-          : value instanceof UUID
-          ? value.toString()
-          : Array.isArray(value)
-          ? `Array(${value.length})`
-          : typeof value === "object"
-          ? "{...}"
-          : value;
+            ? value.toISOString()
+            : value instanceof Long || value instanceof Int32
+              ? Number(value)
+              : value instanceof UUID
+                ? value.toString()
+                : Array.isArray(value)
+                  ? `Array(${value.length})`
+                  : typeof value === "object"
+                    ? "{...}"
+                    : value;
       if (!field.examples.includes(exampleValue)) {
         field.examples.push(exampleValue);
       }
@@ -426,6 +437,194 @@ ipcMain.handle(
       };
     } catch (error) {
       console.error("Error counting documents:", error);
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : "Unknown error",
+      };
+    }
+  }
+);
+
+// --- DynamoDB IPC handlers ---
+
+function createDynamoClient(endpoint: string) {
+  return DynamoDBDocumentClient.from(
+    new DynamoDBClient({
+      endpoint,
+      region: "us-east-1",
+      credentials: { accessKeyId: "test", secretAccessKey: "test" },
+    })
+  );
+}
+
+ipcMain.handle("dynamo-list-tables", async (_event, endpoint: string) => {
+  try {
+    const client = new DynamoDBClient({
+      endpoint,
+      region: "us-east-1",
+      credentials: { accessKeyId: "test", secretAccessKey: "test" },
+    });
+    const res = await client.send(new ListTablesCommand({}));
+    return { success: true, tables: res.TableNames ?? [] };
+  } catch (error) {
+    console.error("DynamoDB list tables error:", error);
+    return {
+      success: false,
+      error: error instanceof Error ? error.message : "Unknown error",
+    };
+  }
+});
+
+ipcMain.handle(
+  "dynamo-execute-query",
+  async (_event, endpoint: string, statement: string) => {
+    try {
+      const docClient = createDynamoClient(endpoint);
+
+      // PartiQL on DynamoDB doesn't support LIMIT keyword —
+      // strip it and pass as the Limit API parameter instead.
+      let limit: number | undefined;
+      const limitMatch = statement.match(/\bLIMIT\s+(\d+)\s*$/i);
+      if (limitMatch) {
+        limit = parseInt(limitMatch[1], 10);
+        statement = statement.slice(0, limitMatch.index).trim();
+      }
+
+      const res = await docClient.send(
+        new ExecuteStatementCommand({
+          Statement: statement,
+          ...(limit ? { Limit: limit } : {}),
+        })
+      );
+      const items = res.Items ?? [];
+      return { success: true, result: flatted.stringify(items) };
+    } catch (error) {
+      console.error("DynamoDB execute error:", error);
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : "Unknown error",
+      };
+    }
+  }
+);
+
+ipcMain.handle(
+  "dynamo-describe-table",
+  async (_event, endpoint: string, tableName: string) => {
+    try {
+      const client = new DynamoDBClient({
+        endpoint,
+        region: "us-east-1",
+        credentials: { accessKeyId: "test", secretAccessKey: "test" },
+      });
+      const res = await client.send(
+        new DescribeTableCommand({ TableName: tableName })
+      );
+      return { success: true, result: flatted.stringify(res.Table) };
+    } catch (error) {
+      console.error("DynamoDB describe table error:", error);
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : "Unknown error",
+      };
+    }
+  }
+);
+
+ipcMain.handle(
+  "dynamo-scan",
+  async (
+    _event,
+    endpoint: string,
+    params: {
+      tableName: string;
+      indexName?: string;
+      filterExpression?: string;
+      expressionAttributeNames?: Record<string, string>;
+      expressionAttributeValues?: Record<string, unknown>;
+      limit?: number;
+    }
+  ) => {
+    try {
+      const docClient = createDynamoClient(endpoint);
+      const res = await docClient.send(
+        new ScanCommand({
+          TableName: params.tableName,
+          ...(params.indexName && { IndexName: params.indexName }),
+          ...(params.filterExpression && {
+            FilterExpression: params.filterExpression,
+          }),
+          ...(params.expressionAttributeNames && {
+            ExpressionAttributeNames: params.expressionAttributeNames,
+          }),
+          ...(params.expressionAttributeValues && {
+            ExpressionAttributeValues: params.expressionAttributeValues,
+          }),
+          ...(params.limit && { Limit: params.limit }),
+        })
+      );
+      return {
+        success: true,
+        result: flatted.stringify(res.Items ?? []),
+        count: res.Count,
+        scannedCount: res.ScannedCount,
+      };
+    } catch (error) {
+      console.error("DynamoDB scan error:", error);
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : "Unknown error",
+      };
+    }
+  }
+);
+
+ipcMain.handle(
+  "dynamo-query",
+  async (
+    _event,
+    endpoint: string,
+    params: {
+      tableName: string;
+      indexName?: string;
+      keyConditionExpression: string;
+      filterExpression?: string;
+      expressionAttributeNames?: Record<string, string>;
+      expressionAttributeValues?: Record<string, unknown>;
+      limit?: number;
+      scanIndexForward?: boolean;
+    }
+  ) => {
+    try {
+      const docClient = createDynamoClient(endpoint);
+      const res = await docClient.send(
+        new QueryCommand({
+          TableName: params.tableName,
+          KeyConditionExpression: params.keyConditionExpression,
+          ...(params.indexName && { IndexName: params.indexName }),
+          ...(params.filterExpression && {
+            FilterExpression: params.filterExpression,
+          }),
+          ...(params.expressionAttributeNames && {
+            ExpressionAttributeNames: params.expressionAttributeNames,
+          }),
+          ...(params.expressionAttributeValues && {
+            ExpressionAttributeValues: params.expressionAttributeValues,
+          }),
+          ...(params.limit && { Limit: params.limit }),
+          ...(params.scanIndexForward !== undefined && {
+            ScanIndexForward: params.scanIndexForward,
+          }),
+        })
+      );
+      return {
+        success: true,
+        result: flatted.stringify(res.Items ?? []),
+        count: res.Count,
+        scannedCount: res.ScannedCount,
+      };
+    } catch (error) {
+      console.error("DynamoDB query error:", error);
       return {
         success: false,
         error: error instanceof Error ? error.message : "Unknown error",

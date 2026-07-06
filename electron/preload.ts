@@ -1,6 +1,5 @@
 import { contextBridge, ipcRenderer } from "electron";
 
-// --------- Expose some API to the Renderer process ---------
 contextBridge.exposeInMainWorld("ipcRenderer", {
   on(...args: Parameters<typeof ipcRenderer.on>) {
     const [channel, listener] = args;
@@ -21,7 +20,7 @@ contextBridge.exposeInMainWorld("ipcRenderer", {
     return ipcRenderer.invoke(channel, ...omit);
   },
 
-  // MongoDB specific methods
+  // MongoDB
   connectToMongoDB: (connectionUri: string) =>
     ipcRenderer.invoke("connect-to-mongodb", connectionUri),
   listCollections: (connectionUri: string) =>
@@ -41,4 +40,16 @@ contextBridge.exposeInMainWorld("ipcRenderer", {
       collectionName,
       sampleSize
     ),
+
+  // DynamoDB
+  dynamoListTables: (endpoint: string) =>
+    ipcRenderer.invoke("dynamo-list-tables", endpoint),
+  dynamoExecuteQuery: (endpoint: string, statement: string) =>
+    ipcRenderer.invoke("dynamo-execute-query", endpoint, statement),
+  dynamoDescribeTable: (endpoint: string, tableName: string) =>
+    ipcRenderer.invoke("dynamo-describe-table", endpoint, tableName),
+  dynamoScan: (endpoint: string, params: Record<string, unknown>) =>
+    ipcRenderer.invoke("dynamo-scan", endpoint, params),
+  dynamoQuery: (endpoint: string, params: Record<string, unknown>) =>
+    ipcRenderer.invoke("dynamo-query", endpoint, params),
 });

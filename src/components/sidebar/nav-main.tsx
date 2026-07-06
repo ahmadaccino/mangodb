@@ -1,11 +1,6 @@
 "use client";
 
-import {
-  ChevronDown,
-  ChevronRight,
-  TableIcon,
-  type LucideIcon,
-} from "lucide-react";
+import { ChevronDown, TableIcon, type LucideIcon, Zap } from "lucide-react";
 
 import {
   mongoConnectionsAtom,
@@ -27,7 +22,6 @@ import {
   SidebarGroup,
   SidebarGroupLabel,
   SidebarMenu,
-  SidebarMenuAction,
   SidebarMenuButton,
   SidebarMenuItem,
   SidebarMenuSub,
@@ -58,39 +52,12 @@ export function NavMain({
       <SidebarGroupLabel>Platform</SidebarGroupLabel>
       <SidebarMenu>
         {items.map((item) => (
-          <Collapsible key={item.title} asChild defaultOpen={item.isActive}>
-            <SidebarMenuItem>
-              <SidebarMenuButton asChild tooltip={item.title}>
-                <a href={item.url}>
-                  <item.icon />
-                  <span>{item.title}</span>
-                </a>
-              </SidebarMenuButton>
-              {item.items?.length ? (
-                <>
-                  <CollapsibleTrigger asChild>
-                    <SidebarMenuAction className="data-[state=open]:rotate-90">
-                      <ChevronRight />
-                      <span className="sr-only">Toggle</span>
-                    </SidebarMenuAction>
-                  </CollapsibleTrigger>
-                  <CollapsibleContent>
-                    <SidebarMenuSub>
-                      {item.items?.map((subItem) => (
-                        <SidebarMenuSubItem key={subItem.title}>
-                          <SidebarMenuSubButton asChild>
-                            <a href={subItem.url}>
-                              <span>{subItem.title}</span>
-                            </a>
-                          </SidebarMenuSubButton>
-                        </SidebarMenuSubItem>
-                      ))}
-                    </SidebarMenuSub>
-                  </CollapsibleContent>
-                </>
-              ) : null}
-            </SidebarMenuItem>
-          </Collapsible>
+          <SidebarMenuItem key={item.title}>
+            <SidebarMenuButton tooltip={item.title}>
+              <item.icon />
+              <span>{item.title}</span>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
         ))}
       </SidebarMenu>
     </SidebarGroup>
@@ -101,11 +68,15 @@ export function ConnectionsNav() {
   const [connections] = useAtom(mongoConnectionsAtom);
   return (
     <SidebarGroup>
-      <SidebarGroupLabel>Mongo</SidebarGroupLabel>
+      <SidebarGroupLabel>Connections</SidebarGroupLabel>
       <SidebarMenu>
-        {connections.map((c) => (
-          <MongoConnectionItem key={c.id} connection={c} />
-        ))}
+        {connections.map((c) =>
+          (c.type ?? "mongodb") === "dynamodb" ? (
+            <DynamoConnectionItem key={c.id} connection={c} />
+          ) : (
+            <MongoConnectionItem key={c.id} connection={c} />
+          )
+        )}
       </SidebarMenu>
     </SidebarGroup>
   );
@@ -117,7 +88,7 @@ function MongoConnectionItem({ connection }: { connection: MongoConnection }) {
   const [collectionsMap, setCollectionsMap] = useAtom(
     mongoConnectionToCollectionsAtom
   );
-  const [isCollapsed, setIsCollapsed] = useState(false);
+  const [isOpen, setIsOpen] = useState(false);
 
   const collections = useMemo(() => {
     const cols = collectionsMap[connection.id] ?? [];
@@ -127,25 +98,20 @@ function MongoConnectionItem({ connection }: { connection: MongoConnection }) {
   useEffect(() => {
     const fetchTables = async () => {
       try {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const result = await (window as any).ipcRenderer.listCollections(
           connection.uri
         );
         if (result.success && result.collections) {
-          setCollectionsMap({
-            ...collectionsMap,
+          setCollectionsMap((prev) => ({
+            ...prev,
             [connection.id]: result.collections as string[],
-          });
-        } else {
-          console.error("Failed to fetch collections:", result.error);
+          }));
         }
       } catch (error) {
         console.error("Error fetching collections:", error);
       }
     };
-    if (connection.uri) {
-      fetchTables();
-    }
+    if (connection.uri) fetchTables();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [connection.uri]);
 
@@ -156,26 +122,23 @@ function MongoConnectionItem({ connection }: { connection: MongoConnection }) {
       label: deriveBaseLabel(query, table || `Query ${tabs.length + 1}`),
       query,
       connectionUri: connection.uri,
+      connectionType: "mongodb",
     };
     setTabs([...tabs, newTab]);
     setActiveTabId(newTab.id);
   };
 
   return (
-    <Collapsible
-      open={isCollapsed}
-      defaultOpen={isCollapsed}
-      onOpenChange={setIsCollapsed}
-    >
+    <Collapsible open={isOpen} onOpenChange={setIsOpen}>
       <SidebarMenuItem>
         <CollapsibleTrigger asChild>
           <SidebarMenuButton className="justify-between">
-            <TableIcon />
+            <TableIcon className="size-4" />
             <span>
               {connection.name} ({collections.length})
             </span>
             {collections.length > 0 && (
-              <ChevronDown className={cn(isCollapsed && "rotate-180")} />
+              <ChevronDown className={cn("size-4", isOpen && "rotate-180")} />
             )}
           </SidebarMenuButton>
         </CollapsibleTrigger>
@@ -195,6 +158,92 @@ function MongoConnectionItem({ connection }: { connection: MongoConnection }) {
               <SidebarMenuSubItem>
                 <SidebarMenuSubButton className="opacity-60">
                   No collections
+                </SidebarMenuSubButton>
+              </SidebarMenuSubItem>
+            )}
+          </SidebarMenuSub>
+        </CollapsibleContent>
+      </SidebarMenuItem>
+    </Collapsible>
+  );
+}
+
+function DynamoConnectionItem({ connection }: { connection: MongoConnection }) {
+  const [tabs, setTabs] = useAtom(queryTabsAtom);
+  const [, setActiveTabId] = useAtom(activeQueryTabIdAtom);
+  const [collectionsMap, setCollectionsMap] = useAtom(
+    mongoConnectionToCollectionsAtom
+  );
+  const [isOpen, setIsOpen] = useState(false);
+
+  const tables = useMemo(() => {
+    const t = collectionsMap[connection.id] ?? [];
+    return [...t].sort((a, b) => a.localeCompare(b));
+  }, [collectionsMap, connection.id]);
+
+  useEffect(() => {
+    const fetchTables = async () => {
+      try {
+        const result = await window.ipcRenderer.dynamoListTables(
+          connection.uri
+        );
+        if (result.success && result.tables) {
+          setCollectionsMap((prev) => ({
+            ...prev,
+            [connection.id]: result.tables!,
+          }));
+        }
+      } catch (error) {
+        console.error("Error fetching DynamoDB tables:", error);
+      }
+    };
+    if (connection.uri) fetchTables();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [connection.uri]);
+
+  const handleClick = (table: string) => {
+    const query = `SELECT * FROM "${table}"`;
+    const newTab: QueryTab = {
+      id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      label: table || `Query ${tabs.length + 1}`,
+      query,
+      connectionUri: connection.uri,
+      connectionType: "dynamodb",
+    };
+    setTabs([...tabs, newTab]);
+    setActiveTabId(newTab.id);
+  };
+
+  return (
+    <Collapsible open={isOpen} onOpenChange={setIsOpen}>
+      <SidebarMenuItem>
+        <CollapsibleTrigger asChild>
+          <SidebarMenuButton className="justify-between">
+            <Zap className="size-4" />
+            <span>
+              {connection.name} ({tables.length})
+            </span>
+            {tables.length > 0 && (
+              <ChevronDown className={cn("size-4", isOpen && "rotate-180")} />
+            )}
+          </SidebarMenuButton>
+        </CollapsibleTrigger>
+        <CollapsibleContent>
+          <SidebarMenuSub>
+            {tables.map((table) => (
+              <SidebarMenuSubItem key={table}>
+                <SidebarMenuSubButton
+                  onClick={() => handleClick(table)}
+                  className="cursor-pointer"
+                >
+                  {table}
+                </SidebarMenuSubButton>
+              </SidebarMenuSubItem>
+            ))}
+            {tables.length === 0 && (
+              <SidebarMenuSubItem>
+                <SidebarMenuSubButton className="opacity-60">
+                  No tables
                 </SidebarMenuSubButton>
               </SidebarMenuSubItem>
             )}

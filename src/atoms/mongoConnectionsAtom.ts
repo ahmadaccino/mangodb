@@ -2,11 +2,13 @@ import { localJsonStorage } from "@/lib/utils";
 import { atom } from "jotai";
 import { atomWithStorage } from "jotai/utils";
 
+export type ConnectionType = "mongodb" | "dynamodb";
+
 export type MongoConnection = {
-  // unique id
   id: string;
   name: string;
   uri: string;
+  type: ConnectionType;
 };
 
 export const mongoConnectionsAtom = atomWithStorage<MongoConnection[]>(

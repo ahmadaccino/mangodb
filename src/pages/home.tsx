@@ -5,6 +5,7 @@ import {
   type QueryTab,
 } from "@/atoms/queriesAtom";
 import { resultsAtom, type TabResults } from "@/atoms/resultsAtom";
+import { DynamoQueryBuilder } from "@/components/DynamoQueryBuilder";
 import { MongoQueryEditor } from "@/components/MongoQueryEditor";
 import QueryTabs from "@/components/QueryTabs";
 import { ResultsPane } from "@/components/results";
@@ -21,7 +22,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
 import * as flatted from "flatted";
 import { useAtom } from "jotai/react";
-import { Hash, Loader2, PlayIcon } from "lucide-react";
+import { Code, Hash, Loader2, MousePointerClick, PlayIcon } from "lucide-react";
 import { useState } from "react";
 
 type CountState = {
@@ -38,6 +39,9 @@ export function HomePage() {
     {}
   );
   const [isCountRunning, setCountRunning] = useState(false);
+  const [dynamoEditorMode, setDynamoEditorMode] = useState<
+    Record<string, "builder" | "partiql">
+  >({});
 
   const activeTab: QueryTab | undefined = tabs.find(
     (t) => t.id === activeTabId
@@ -54,14 +58,27 @@ export function HomePage() {
     if (!activeTab) return;
     setQueryRunning(true);
     try {
-      const result = await (window as any).ipcRenderer.invoke(
-        "execute-query",
-        activeTab?.connectionUri,
-        activeTab?.query ?? ""
-      );
-      const payload = result?.success
-        ? flatted.parse(result.result)
-        : result ?? null;
+      let payload: unknown;
+
+      if (activeTab.connectionType === "dynamodb") {
+        const result = await window.ipcRenderer.dynamoExecuteQuery(
+          activeTab.connectionUri,
+          activeTab.query ?? ""
+        );
+        payload = result?.success
+          ? flatted.parse(result.result as string)
+          : (result ?? null);
+      } else {
+        const result = await (window as any).ipcRenderer.invoke(
+          "execute-query",
+          activeTab.connectionUri,
+          activeTab.query ?? ""
+        );
+        payload = result?.success
+          ? flatted.parse(result.result)
+          : (result ?? null);
+      }
+
       setResults((prev: TabResults) => ({
         ...prev,
         [activeTab.id]: payload,
@@ -110,10 +127,10 @@ export function HomePage() {
         typeof payload === "number"
           ? payload
           : payload &&
-            typeof payload === "object" &&
-            "count" in (payload as Record<string, unknown>)
-          ? Number((payload as { count?: number }).count)
-          : undefined;
+              typeof payload === "object" &&
+              "count" in (payload as Record<string, unknown>)
+            ? Number((payload as { count?: number }).count)
+            : undefined;
 
       if (typeof nextValue !== "number" || Number.isNaN(nextValue)) {
         throw new Error("Unexpected count response");
@@ -136,6 +153,17 @@ export function HomePage() {
     }
   }
 
+  const isDynamo = activeTab?.connectionType === "dynamodb";
+  const activeEditorMode =
+    (activeTab && dynamoEditorMode[activeTab.id]) || "builder";
+
+  // Extract table name from DynamoDB query for the builder
+  const dynamoTableName = (() => {
+    if (!isDynamo || !activeTab?.query) return "";
+    const match = activeTab.query.match(/FROM\s+["']?(\S+?)["']?(?:\s|$)/i);
+    return match?.[1] ?? activeTab.label ?? "";
+  })();
+
   // Collections are now managed per connection nav item; no fetching here
 
   return (
@@ -152,39 +180,98 @@ export function HomePage() {
               />
             </div>
             <QueryTabs />
-            <Button
-              onClick={run}
-              disabled={isQueryRunning || activeTab?.query === ""}
-            >
-              <PlayIcon className={cn(isQueryRunning && "hidden")} />
-              <Loader2
-                className={cn("animate-spin", !isQueryRunning && "hidden")}
-              />
-              Run
-            </Button>
+            {/* Only show Run button for PartiQL/Mongo mode */}
+            {(!isDynamo || activeEditorMode === "partiql") && (
+              <Button
+                onClick={run}
+                disabled={isQueryRunning || activeTab?.query === ""}
+              >
+                <PlayIcon className={cn(isQueryRunning && "hidden")} />
+                <Loader2
+                  className={cn("animate-spin", !isQueryRunning && "hidden")}
+                />
+                Run
+              </Button>
+            )}
+            {/* DynamoDB mode toggle */}
+            {isDynamo && activeTab && (
+              <div className="flex items-center gap-1 rounded-md border p-0.5">
+                <button
+                  onClick={() =>
+                    setDynamoEditorMode((p) => ({
+                      ...p,
+                      [activeTab.id]: "builder",
+                    }))
+                  }
+                  className={cn(
+                    "rounded px-2 py-1 text-xs font-medium transition-colors flex items-center gap-1",
+                    activeEditorMode === "builder"
+                      ? "bg-primary text-primary-foreground"
+                      : "text-muted-foreground hover:text-foreground"
+                  )}
+                >
+                  <MousePointerClick className="size-3" />
+                  Builder
+                </button>
+                <button
+                  onClick={() =>
+                    setDynamoEditorMode((p) => ({
+                      ...p,
+                      [activeTab.id]: "partiql",
+                    }))
+                  }
+                  className={cn(
+                    "rounded px-2 py-1 text-xs font-medium transition-colors flex items-center gap-1",
+                    activeEditorMode === "partiql"
+                      ? "bg-primary text-primary-foreground"
+                      : "text-muted-foreground hover:text-foreground"
+                  )}
+                >
+                  <Code className="size-3" />
+                  PartiQL
+                </button>
+              </div>
+            )}
             {isQueryRunning && (
               <span className="ml-2 text-sm text-gray-500">Running...</span>
             )}
           </header>
           <ResizablePanelGroup className="flex-1 h-full" direction="vertical">
             <ResizablePanel>
-              <MongoQueryEditor
-                tab={activeTab}
-                value={activeTab?.query ?? ""}
-                onChange={(value) => {
-                  if (!activeTab) return;
-                  const nextQuery = value ?? "";
-                  const nextLabel = deriveBaseLabel(nextQuery, activeTab.label);
-                  setTabs(
-                    tabs.map((t) =>
-                      t.id === activeTab.id
-                        ? { ...t, query: nextQuery, label: nextLabel }
-                        : t
-                    )
-                  );
-                }}
-                readOnly={isQueryRunning}
-              />
+              {isDynamo && activeEditorMode === "builder" ? (
+                <DynamoQueryBuilder
+                  endpoint={activeTab?.connectionUri ?? ""}
+                  tableName={dynamoTableName}
+                  onResults={(payload) => {
+                    if (!activeTab) return;
+                    setResults((prev: TabResults) => ({
+                      ...prev,
+                      [activeTab.id]: payload,
+                    }));
+                  }}
+                />
+              ) : (
+                <MongoQueryEditor
+                  tab={activeTab}
+                  value={activeTab?.query ?? ""}
+                  onChange={(value) => {
+                    if (!activeTab) return;
+                    const nextQuery = value ?? "";
+                    const nextLabel = deriveBaseLabel(
+                      nextQuery,
+                      activeTab.label
+                    );
+                    setTabs(
+                      tabs.map((t) =>
+                        t.id === activeTab.id
+                          ? { ...t, query: nextQuery, label: nextLabel }
+                          : t
+                      )
+                    );
+                  }}
+                  readOnly={isQueryRunning}
+                />
+              )}
             </ResizablePanel>
             <ResizableHandle withHandle />
             <ResizablePanel>

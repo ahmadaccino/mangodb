@@ -6,6 +6,7 @@ import { useEffect, useMemo, useState } from "react";
 
 import {
   mongoConnectionsAtom,
+  type ConnectionType,
   type MongoConnection,
 } from "@/atoms/mongoConnectionsAtom";
 import { Button } from "@/components/ui/button";
@@ -25,6 +26,11 @@ type ConnectionsManagerDialogProps = {
   onOpenChange: (open: boolean) => void;
 };
 
+const CONNECTION_TYPE_LABELS: Record<ConnectionType, string> = {
+  mongodb: "MongoDB",
+  dynamodb: "DynamoDB",
+};
+
 export function ConnectionsManagerDialog({
   open,
   onOpenChange,
@@ -34,14 +40,17 @@ export function ConnectionsManagerDialog({
   const [editing, setEditing] = useState<MongoConnection | null>(null);
   const [name, setName] = useState("");
   const [uri, setUri] = useState("");
+  const [type, setType] = useState<ConnectionType>("mongodb");
 
   useEffect(() => {
     if (editing) {
       setName(editing.name);
       setUri(editing.uri);
+      setType(editing.type ?? "mongodb");
     } else {
       setName("");
       setUri("");
+      setType("mongodb");
     }
   }, [editing]);
 
@@ -55,30 +64,32 @@ export function ConnectionsManagerDialog({
     if (editing) {
       setConnections(
         connections.map((c) =>
-          c.id === editing.id ? { ...c, name: name.trim(), uri: uri.trim() } : c
+          c.id === editing.id
+            ? { ...c, name: name.trim(), uri: uri.trim(), type }
+            : c
         )
       );
       setEditing(null);
     } else {
-      const id =
-        typeof crypto !== "undefined" && "randomUUID" in crypto
-          ? crypto.randomUUID()
-          : `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+      const id = crypto.randomUUID();
       const newConn: MongoConnection = {
         id,
         name: name.trim(),
         uri: uri.trim(),
+        type,
       };
       setConnections([...connections, newConn]);
     }
     setName("");
     setUri("");
+    setType("mongodb");
   }
 
   function handleCancel() {
     setEditing(null);
     setName("");
     setUri("");
+    setType("mongodb");
   }
 
   function handleDelete(id: string) {
@@ -90,10 +101,28 @@ export function ConnectionsManagerDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-2xl max-h-[90vh] flex flex-col">
         <DialogHeader>
-          <DialogTitle>Manage Mongo Connections</DialogTitle>
+          <DialogTitle>Manage Connections</DialogTitle>
         </DialogHeader>
         <div className="flex-1 overflow-y-auto space-y-6 min-h-0">
           <div className="space-y-4">
+            <div className="space-y-2">
+              <Label htmlFor="conn-type">Type</Label>
+              <div className="flex gap-2">
+                {(Object.keys(CONNECTION_TYPE_LABELS) as ConnectionType[]).map(
+                  (t) => (
+                    <Button
+                      key={t}
+                      variant={type === t ? "default" : "outline"}
+                      size="sm"
+                      onClick={() => setType(t)}
+                      type="button"
+                    >
+                      {CONNECTION_TYPE_LABELS[t]}
+                    </Button>
+                  )
+                )}
+              </div>
+            </div>
             <div className="space-y-2">
               <Label htmlFor="conn-name">Connection Name</Label>
               <Input
@@ -105,12 +134,18 @@ export function ConnectionsManagerDialog({
               />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="conn-uri">Connection URI</Label>
+              <Label htmlFor="conn-uri">
+                {type === "dynamodb" ? "Endpoint URL" : "Connection URI"}
+              </Label>
               <Input
                 id="conn-uri"
                 value={uri}
                 onChange={(e) => setUri(e.target.value)}
-                placeholder="mongodb://localhost:27017/db"
+                placeholder={
+                  type === "dynamodb"
+                    ? "http://localhost:4566"
+                    : "mongodb://localhost:27017/db"
+                }
                 className="w-full break-all"
               />
             </div>
@@ -145,7 +180,12 @@ export function ConnectionsManagerDialog({
                     }`}
                   >
                     <div className="flex-1 min-w-0 space-y-1">
-                      <div className="font-medium truncate">{c.name}</div>
+                      <div className="flex items-center gap-2">
+                        <span className="font-medium truncate">{c.name}</span>
+                        <span className="text-[10px] uppercase tracking-wider bg-muted text-muted-foreground px-1.5 py-0.5 rounded">
+                          {c.type ?? "mongodb"}
+                        </span>
+                      </div>
                       <div className="text-xs text-muted-foreground break-all">
                         {c.uri}
                       </div>

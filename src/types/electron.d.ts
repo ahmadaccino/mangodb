@@ -20,6 +20,8 @@ declare global {
       off(...args: unknown[]): void;
       send(...args: unknown[]): void;
       invoke(...args: unknown[]): Promise<unknown>;
+
+      // MongoDB
       connectToMongoDB: (
         connectionUri: string
       ) => Promise<{ success: boolean; message?: string; error?: string }>;
@@ -43,6 +45,57 @@ declare global {
       ) => Promise<{
         success: boolean;
         schema?: SchemaSnapshot;
+        error?: string;
+      }>;
+
+      // DynamoDB
+      dynamoListTables: (endpoint: string) => Promise<{
+        success: boolean;
+        tables?: string[];
+        error?: string;
+      }>;
+      dynamoExecuteQuery: (
+        endpoint: string,
+        statement: string
+      ) => Promise<{ success: boolean; result?: unknown; error?: string }>;
+      dynamoDescribeTable: (
+        endpoint: string,
+        tableName: string
+      ) => Promise<{ success: boolean; result?: unknown; error?: string }>;
+      dynamoScan: (
+        endpoint: string,
+        params: {
+          tableName: string;
+          indexName?: string;
+          filterExpression?: string;
+          expressionAttributeNames?: Record<string, string>;
+          expressionAttributeValues?: Record<string, unknown>;
+          limit?: number;
+        }
+      ) => Promise<{
+        success: boolean;
+        result?: unknown;
+        count?: number;
+        scannedCount?: number;
+        error?: string;
+      }>;
+      dynamoQuery: (
+        endpoint: string,
+        params: {
+          tableName: string;
+          indexName?: string;
+          keyConditionExpression: string;
+          filterExpression?: string;
+          expressionAttributeNames?: Record<string, string>;
+          expressionAttributeValues?: Record<string, unknown>;
+          limit?: number;
+          scanIndexForward?: boolean;
+        }
+      ) => Promise<{
+        success: boolean;
+        result?: unknown;
+        count?: number;
+        scannedCount?: number;
         error?: string;
       }>;
     };
