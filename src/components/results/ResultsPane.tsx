@@ -1,4 +1,5 @@
 import { resultViewStateAtom, type ViewMode } from "@/atoms/resultViewAtom";
+import { ExportButton } from "@/components/ExportButton";
 import { Button } from "@/components/ui/button";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import JsonView from "@uiw/react-json-view";
@@ -199,6 +200,11 @@ export function ResultsPane({ tabId, result }: ResultsPaneProps) {
             </nav>
           </>
         )}
+
+        {/* Export button (right-aligned) */}
+        <div className="ml-auto">
+          <ExportButton data={result} />
+        </div>
       </div>
 
       {/* Content */}
@@ -214,7 +220,3 @@ export function ResultsPane({ tabId, result }: ResultsPaneProps) {
     </div>
   );
 }
-
-
-
-

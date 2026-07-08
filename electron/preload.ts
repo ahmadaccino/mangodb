@@ -52,4 +52,16 @@ contextBridge.exposeInMainWorld("ipcRenderer", {
     ipcRenderer.invoke("dynamo-scan", endpoint, params),
   dynamoQuery: (endpoint: string, params: Record<string, unknown>) =>
     ipcRenderer.invoke("dynamo-query", endpoint, params),
+  pingConnection: (uri: string, type: string) =>
+    ipcRenderer.invoke("ping-connection", uri, type),
+
+  // Export
+  exportSaveFile: (opts: {
+    defaultName: string;
+    content: string;
+    fileType: "json" | "csv";
+  }) => ipcRenderer.invoke("export-save-file", opts),
+
+  // Environment
+  getEnvVars: (keys: string[]) => ipcRenderer.invoke("get-env-vars", keys),
 });

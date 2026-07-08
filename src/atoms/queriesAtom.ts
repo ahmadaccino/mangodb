@@ -12,6 +12,8 @@ export type QueryTab = {
   query: string;
   connectionUri: string;
   connectionType?: ConnectionType;
+  /** When true, auto-execute on first activation */
+  autoRun?: boolean;
 };
 
 // All query tabs

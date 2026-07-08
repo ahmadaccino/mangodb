@@ -1,39 +1,28 @@
 "use client";
 
-import { Settings } from "lucide-react";
 import * as React from "react";
 
 import { ConnectionsManagerDialog } from "@/components/connections/ConnectionsManagerDialog";
-import { ConnectionsNav, NavMain } from "@/components/sidebar/nav-main";
-import { NavProjects } from "@/components/sidebar/nav-projects";
-import { NavSecondary } from "@/components/sidebar/nav-secondary";
-import { NavUser } from "@/components/sidebar/nav-user";
+import { ConnectionsNav } from "@/components/sidebar/nav-main";
+import { mongoConnectionsAtom } from "@/atoms/mongoConnectionsAtom";
 import {
   Sidebar,
   SidebarContent,
-  SidebarFooter,
   SidebarHeader,
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
   useSidebar,
 } from "@/components/ui/sidebar";
+import { Plus } from "lucide-react";
+import { useAtom } from "jotai/react";
 import { useState } from "react";
-
-const data = {
-  user: {
-    name: "shadcn",
-    email: "m@example.com",
-    avatar: "/avatars/shadcn.jpg",
-  },
-  navMain: [],
-  navSecondary: [],
-  projects: [],
-};
 
 export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   const { open } = useSidebar();
   const [manageConnectionsOpen, setManageConnectionsOpen] = useState(false);
+  const [connections] = useAtom(mongoConnectionsAtom);
+
   return (
     <Sidebar
       collapsible="icon"
@@ -43,37 +32,46 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
       <SidebarHeader>
         <SidebarMenu>
           <SidebarMenuItem>
-            <SidebarMenuButton size="lg" asChild>
-              <a href="#">
-                <div className="bg-sidebar-primary text-sidebar-primary-foreground flex aspect-square size-8 items-center justify-center rounded-lg">
-                  <span className="text-xl">🥭</span>
-                </div>
-                <div className="grid flex-1 text-left text-sm leading-tight">
-                  <span className="truncate font-medium">mangodb</span>
-                  <span className="truncate text-xs">Pro</span>
-                </div>
-              </a>
+            <SidebarMenuButton size="lg">
+              <div className="bg-sidebar-primary text-sidebar-primary-foreground flex aspect-square size-8 items-center justify-center rounded-lg">
+                <span className="text-xl">🥭</span>
+              </div>
+              <div className="grid flex-1 text-left text-sm leading-tight">
+                <span className="truncate font-medium">mangodb</span>
+              </div>
             </SidebarMenuButton>
           </SidebarMenuItem>
         </SidebarMenu>
       </SidebarHeader>
       <SidebarContent>
-        <NavMain items={data.navMain} />
-        <SidebarMenu>
-          <SidebarMenuItem>
-            <SidebarMenuButton onClick={() => setManageConnectionsOpen(true)}>
-              <Settings className="size-4" />
-              <span>Manage Connections</span>
+        {connections.length === 0 ? (
+          <div className="flex flex-col items-center gap-3 px-4 py-8 text-center">
+            <p className="text-sm text-muted-foreground">No connections yet</p>
+            <SidebarMenuButton
+              onClick={() => setManageConnectionsOpen(true)}
+              className="w-full justify-center"
+            >
+              <Plus className="size-4" />
+              <span>Add Connection</span>
             </SidebarMenuButton>
-          </SidebarMenuItem>
-        </SidebarMenu>
-        <ConnectionsNav />
-        <NavProjects projects={data.projects} />
-        <NavSecondary items={data.navSecondary} className="mt-auto" />
+          </div>
+        ) : (
+          <>
+            <ConnectionsNav />
+            <SidebarMenu className="px-2">
+              <SidebarMenuItem>
+                <SidebarMenuButton
+                  onClick={() => setManageConnectionsOpen(true)}
+                  className="text-muted-foreground"
+                >
+                  <Plus className="size-4" />
+                  <span>Add Connection</span>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+            </SidebarMenu>
+          </>
+        )}
       </SidebarContent>
-      <SidebarFooter>
-        <NavUser user={data.user} />
-      </SidebarFooter>
       <ConnectionsManagerDialog
         open={manageConnectionsOpen}
         onOpenChange={setManageConnectionsOpen}

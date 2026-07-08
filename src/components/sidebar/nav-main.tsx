@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronDown, TableIcon, type LucideIcon, Zap } from "lucide-react";
+import { ChevronDown, Info, TableIcon, Zap } from "lucide-react";
 
 import {
   mongoConnectionsAtom,
@@ -13,6 +13,7 @@ import {
   queryTabsAtom,
   type QueryTab,
 } from "@/atoms/queriesAtom";
+import { CollectionInspector } from "@/components/CollectionInspector";
 import {
   Collapsible,
   CollapsibleContent,
@@ -31,36 +32,33 @@ import {
 import { cn } from "@/lib/utils";
 import { useAtom } from "jotai/react";
 import { useEffect, useMemo, useState } from "react";
+import {
+  useConnectionHealth,
+  type HealthStatus,
+} from "@/hooks/useConnectionHealth";
 
-export function NavMain({
-  items,
+function HealthDot({
+  status,
+  latencyMs,
 }: {
-  items: {
-    title: string;
-    url: string;
-    icon: LucideIcon;
-    isActive?: boolean;
-    items?: {
-      title: string;
-      url: string;
-    }[];
-  }[];
+  status: HealthStatus;
+  latencyMs: number | null;
 }) {
-  if (items.length === 0) return null;
   return (
-    <SidebarGroup>
-      <SidebarGroupLabel>Platform</SidebarGroupLabel>
-      <SidebarMenu>
-        {items.map((item) => (
-          <SidebarMenuItem key={item.title}>
-            <SidebarMenuButton tooltip={item.title}>
-              <item.icon />
-              <span>{item.title}</span>
-            </SidebarMenuButton>
-          </SidebarMenuItem>
-        ))}
-      </SidebarMenu>
-    </SidebarGroup>
+    <span className="inline-flex items-center gap-1">
+      <span
+        className={cn(
+          "size-2 rounded-full shrink-0",
+          status === "connected" && "bg-green-500",
+          status === "error" && "bg-red-500",
+          status === "checking" && "bg-amber-500 animate-pulse",
+          status === "unknown" && "bg-gray-500"
+        )}
+      />
+      {status === "connected" && latencyMs !== null && (
+        <span className="text-[10px] text-muted-foreground">{latencyMs}ms</span>
+      )}
+    </span>
   );
 }
 
@@ -89,6 +87,8 @@ function MongoConnectionItem({ connection }: { connection: MongoConnection }) {
     mongoConnectionToCollectionsAtom
   );
   const [isOpen, setIsOpen] = useState(false);
+  const [inspecting, setInspecting] = useState<string | null>(null);
+  const { status, latencyMs } = useConnectionHealth(connection);
 
   const collections = useMemo(() => {
     const cols = collectionsMap[connection.id] ?? [];
@@ -111,9 +111,9 @@ function MongoConnectionItem({ connection }: { connection: MongoConnection }) {
         console.error("Error fetching collections:", error);
       }
     };
-    if (connection.uri) fetchTables();
+    if (connection.uri && status === "connected") fetchTables();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [connection.uri]);
+  }, [connection.uri, status]);
 
   const handleClick = (table: string) => {
     const query = `db.getCollection("${table}").find({})`;
@@ -123,48 +123,69 @@ function MongoConnectionItem({ connection }: { connection: MongoConnection }) {
       query,
       connectionUri: connection.uri,
       connectionType: "mongodb",
+      autoRun: true,
     };
     setTabs([...tabs, newTab]);
     setActiveTabId(newTab.id);
   };
 
   return (
-    <Collapsible open={isOpen} onOpenChange={setIsOpen}>
-      <SidebarMenuItem>
-        <CollapsibleTrigger asChild>
-          <SidebarMenuButton className="justify-between">
-            <TableIcon className="size-4" />
-            <span>
-              {connection.name} ({collections.length})
-            </span>
-            {collections.length > 0 && (
-              <ChevronDown className={cn("size-4", isOpen && "rotate-180")} />
-            )}
-          </SidebarMenuButton>
-        </CollapsibleTrigger>
-        <CollapsibleContent>
-          <SidebarMenuSub>
-            {collections.map((table) => (
-              <SidebarMenuSubItem key={table}>
-                <SidebarMenuSubButton
-                  onClick={() => handleClick(table)}
-                  className="cursor-pointer"
-                >
-                  {table}
-                </SidebarMenuSubButton>
-              </SidebarMenuSubItem>
-            ))}
-            {collections.length === 0 && (
-              <SidebarMenuSubItem>
-                <SidebarMenuSubButton className="opacity-60">
-                  No collections
-                </SidebarMenuSubButton>
-              </SidebarMenuSubItem>
-            )}
-          </SidebarMenuSub>
-        </CollapsibleContent>
-      </SidebarMenuItem>
-    </Collapsible>
+    <>
+      <Collapsible open={isOpen} onOpenChange={setIsOpen}>
+        <SidebarMenuItem>
+          <CollapsibleTrigger asChild>
+            <SidebarMenuButton className="justify-between">
+              <TableIcon className="size-4" />
+              <span className="flex items-center gap-1.5">
+                <HealthDot status={status} latencyMs={latencyMs} />
+                {connection.name} ({collections.length})
+              </span>
+              {collections.length > 0 && (
+                <ChevronDown className={cn("size-4", isOpen && "rotate-180")} />
+              )}
+            </SidebarMenuButton>
+          </CollapsibleTrigger>
+          <CollapsibleContent>
+            <SidebarMenuSub>
+              {collections.map((table) => (
+                <SidebarMenuSubItem key={table}>
+                  <SidebarMenuSubButton
+                    onClick={() => handleClick(table)}
+                    className="cursor-pointer group/item"
+                  >
+                    <span className="flex-1 truncate">{table}</span>
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setInspecting(table);
+                      }}
+                      className="opacity-0 group-hover/item:opacity-100 p-0.5 rounded hover:bg-accent shrink-0"
+                      title="Inspect schema"
+                    >
+                      <Info className="size-3 text-muted-foreground" />
+                    </button>
+                  </SidebarMenuSubButton>
+                </SidebarMenuSubItem>
+              ))}
+              {collections.length === 0 && (
+                <SidebarMenuSubItem>
+                  <SidebarMenuSubButton className="opacity-60">
+                    No collections
+                  </SidebarMenuSubButton>
+                </SidebarMenuSubItem>
+              )}
+            </SidebarMenuSub>
+          </CollapsibleContent>
+        </SidebarMenuItem>
+      </Collapsible>
+      <CollectionInspector
+        open={!!inspecting}
+        onOpenChange={(open) => !open && setInspecting(null)}
+        connectionUri={connection.uri}
+        collectionName={inspecting ?? ""}
+        connectionType="mongodb"
+      />
+    </>
   );
 }
 
@@ -175,6 +196,8 @@ function DynamoConnectionItem({ connection }: { connection: MongoConnection }) {
     mongoConnectionToCollectionsAtom
   );
   const [isOpen, setIsOpen] = useState(false);
+  const [inspecting, setInspecting] = useState<string | null>(null);
+  const { status, latencyMs } = useConnectionHealth(connection);
 
   const tables = useMemo(() => {
     const t = collectionsMap[connection.id] ?? [];
@@ -197,9 +220,9 @@ function DynamoConnectionItem({ connection }: { connection: MongoConnection }) {
         console.error("Error fetching DynamoDB tables:", error);
       }
     };
-    if (connection.uri) fetchTables();
+    if (connection.uri && status === "connected") fetchTables();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [connection.uri]);
+  }, [connection.uri, status]);
 
   const handleClick = (table: string) => {
     const query = `SELECT * FROM "${table}"`;
@@ -209,47 +232,68 @@ function DynamoConnectionItem({ connection }: { connection: MongoConnection }) {
       query,
       connectionUri: connection.uri,
       connectionType: "dynamodb",
+      autoRun: true,
     };
     setTabs([...tabs, newTab]);
     setActiveTabId(newTab.id);
   };
 
   return (
-    <Collapsible open={isOpen} onOpenChange={setIsOpen}>
-      <SidebarMenuItem>
-        <CollapsibleTrigger asChild>
-          <SidebarMenuButton className="justify-between">
-            <Zap className="size-4" />
-            <span>
-              {connection.name} ({tables.length})
-            </span>
-            {tables.length > 0 && (
-              <ChevronDown className={cn("size-4", isOpen && "rotate-180")} />
-            )}
-          </SidebarMenuButton>
-        </CollapsibleTrigger>
-        <CollapsibleContent>
-          <SidebarMenuSub>
-            {tables.map((table) => (
-              <SidebarMenuSubItem key={table}>
-                <SidebarMenuSubButton
-                  onClick={() => handleClick(table)}
-                  className="cursor-pointer"
-                >
-                  {table}
-                </SidebarMenuSubButton>
-              </SidebarMenuSubItem>
-            ))}
-            {tables.length === 0 && (
-              <SidebarMenuSubItem>
-                <SidebarMenuSubButton className="opacity-60">
-                  No tables
-                </SidebarMenuSubButton>
-              </SidebarMenuSubItem>
-            )}
-          </SidebarMenuSub>
-        </CollapsibleContent>
-      </SidebarMenuItem>
-    </Collapsible>
+    <>
+      <Collapsible open={isOpen} onOpenChange={setIsOpen}>
+        <SidebarMenuItem>
+          <CollapsibleTrigger asChild>
+            <SidebarMenuButton className="justify-between">
+              <Zap className="size-4" />
+              <span className="flex items-center gap-1.5">
+                <HealthDot status={status} latencyMs={latencyMs} />
+                {connection.name} ({tables.length})
+              </span>
+              {tables.length > 0 && (
+                <ChevronDown className={cn("size-4", isOpen && "rotate-180")} />
+              )}
+            </SidebarMenuButton>
+          </CollapsibleTrigger>
+          <CollapsibleContent>
+            <SidebarMenuSub>
+              {tables.map((table) => (
+                <SidebarMenuSubItem key={table}>
+                  <SidebarMenuSubButton
+                    onClick={() => handleClick(table)}
+                    className="cursor-pointer group/item"
+                  >
+                    <span className="flex-1 truncate">{table}</span>
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setInspecting(table);
+                      }}
+                      className="opacity-0 group-hover/item:opacity-100 p-0.5 rounded hover:bg-accent shrink-0"
+                      title="Inspect schema"
+                    >
+                      <Info className="size-3 text-muted-foreground" />
+                    </button>
+                  </SidebarMenuSubButton>
+                </SidebarMenuSubItem>
+              ))}
+              {tables.length === 0 && (
+                <SidebarMenuSubItem>
+                  <SidebarMenuSubButton className="opacity-60">
+                    No tables
+                  </SidebarMenuSubButton>
+                </SidebarMenuSubItem>
+              )}
+            </SidebarMenuSub>
+          </CollapsibleContent>
+        </SidebarMenuItem>
+      </Collapsible>
+      <CollectionInspector
+        open={!!inspecting}
+        onOpenChange={(open) => !open && setInspecting(null)}
+        connectionUri={connection.uri}
+        collectionName={inspecting ?? ""}
+        connectionType="dynamodb"
+      />
+    </>
   );
 }

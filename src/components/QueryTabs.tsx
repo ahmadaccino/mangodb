@@ -179,7 +179,7 @@ export default function QueryTabs() {
   }
 
   return (
-    <div className="flex items-center gap-2">
+    <div className="flex items-center gap-2 min-w-0 flex-1 overflow-x-auto hide-scrollbar">
       <Tabs
         value={activeTabId ?? undefined}
         onValueChange={(v) => setActiveTabId(v)}
@@ -188,6 +188,7 @@ export default function QueryTabs() {
         <TabsList>
           {tabs.map((t) => {
             const isActive = t.id === activeTabId;
+            const conn = connections.find((c) => c.uri === t.connectionUri);
             return (
               <ContextMenu key={t.id}>
                 <ContextMenuTrigger asChild>
@@ -200,6 +201,11 @@ export default function QueryTabs() {
                         : "border-transparent text-muted-foreground hover:text-foreground"
                     )}
                   >
+                    {conn && connections.length > 1 && (
+                      <span className="mr-1.5 text-[10px] uppercase tracking-wider text-muted-foreground/70 font-normal">
+                        {conn.name}
+                      </span>
+                    )}
                     <span className="max-w-[160px] truncate">
                       {getDisplayLabel(t, tabs)}
                     </span>

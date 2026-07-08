@@ -360,7 +360,7 @@ export function DynamoQueryBuilder({
           <select
             value={selectedIndex}
             onChange={(e) => setSelectedIndex(e.target.value)}
-            className="h-8 rounded-md border bg-transparent px-2 text-xs"
+            className="h-8 rounded-md border border-input bg-background px-2 text-xs focus:outline-none focus:ring-2 focus:ring-ring/50"
           >
             {indexes.map((idx) => (
               <option key={idx.name} value={idx.name}>
@@ -452,7 +452,7 @@ export function DynamoQueryBuilder({
               <select
                 value={sortKeyOperator}
                 onChange={(e) => setSortKeyOperator(e.target.value)}
-                className="h-8 rounded-md border bg-transparent px-2 text-xs"
+                className="h-8 rounded-md border border-input bg-background px-2 text-xs focus:outline-none focus:ring-2 focus:ring-ring/50"
               >
                 {KEY_OPERATORS.map((op) => (
                   <option key={op.value} value={op.value}>
@@ -517,7 +517,7 @@ export function DynamoQueryBuilder({
                 onChange={(e) =>
                   updateFilter(f.id, { operator: e.target.value })
                 }
-                className="h-8 rounded-md border bg-transparent px-2 text-xs"
+                className="h-8 rounded-md border border-input bg-background px-2 text-xs focus:outline-none focus:ring-2 focus:ring-ring/50"
               >
                 {OPERATORS.map((op) => (
                   <option key={op.value} value={op.value}>
@@ -543,7 +543,7 @@ export function DynamoQueryBuilder({
                           valueType: e.target.value as "S" | "N" | "BOOL",
                         })
                       }
-                      className="h-8 w-16 rounded-md border bg-transparent px-1 text-xs"
+                      className="h-8 w-16 rounded-md border border-input bg-background px-1 text-xs focus:outline-none focus:ring-2 focus:ring-ring/50"
                     >
                       <option value="S">Str</option>
                       <option value="N">Num</option>

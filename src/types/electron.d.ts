@@ -98,6 +98,28 @@ declare global {
         scannedCount?: number;
         error?: string;
       }>;
+
+      // Export
+      exportSaveFile: (opts: {
+        defaultName: string;
+        content: string;
+        fileType: "json" | "csv";
+      }) => Promise<{
+        success: boolean;
+        filePath?: string;
+        error?: string;
+      }>;
+
+      // Health
+      pingConnection: (
+        uri: string,
+        type: string
+      ) => Promise<{ success: boolean; latencyMs: number; error?: string }>;
+
+      // Environment
+      getEnvVars: (
+        keys: string[]
+      ) => Promise<Record<string, string | undefined>>;
     };
   }
 }

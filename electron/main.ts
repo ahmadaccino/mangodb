@@ -9,7 +9,8 @@ import {
   QueryCommand,
   ScanCommand,
 } from "@aws-sdk/lib-dynamodb";
-import { app, BrowserWindow, ipcMain } from "electron";
+import { app, BrowserWindow, dialog, ipcMain } from "electron";
+import fs from "node:fs";
 import * as flatted from "flatted";
 import { Int32, Long, MongoClient, ObjectId, UUID } from "mongodb";
 import path from "node:path";
@@ -453,6 +454,7 @@ function createDynamoClient(endpoint: string) {
       endpoint,
       region: "us-east-1",
       credentials: { accessKeyId: "test", secretAccessKey: "test" },
+      requestHandler: { requestTimeout: 5000 } as any,
     })
   );
 }
@@ -463,6 +465,7 @@ ipcMain.handle("dynamo-list-tables", async (_event, endpoint: string) => {
       endpoint,
       region: "us-east-1",
       credentials: { accessKeyId: "test", secretAccessKey: "test" },
+      requestHandler: { requestTimeout: 5000 } as any,
     });
     const res = await client.send(new ListTablesCommand({}));
     return { success: true, tables: res.TableNames ?? [] };
@@ -516,6 +519,7 @@ ipcMain.handle(
         endpoint,
         region: "us-east-1",
         credentials: { accessKeyId: "test", secretAccessKey: "test" },
+        requestHandler: { requestTimeout: 5000 } as any,
       });
       const res = await client.send(
         new DescribeTableCommand({ TableName: tableName })
@@ -632,6 +636,88 @@ ipcMain.handle(
     }
   }
 );
+
+// --- Export IPC handler ---
+
+ipcMain.handle(
+  "export-save-file",
+  async (
+    _event,
+    opts: { defaultName: string; content: string; fileType: "json" | "csv" }
+  ) => {
+    try {
+      const filters =
+        opts.fileType === "json"
+          ? [{ name: "JSON", extensions: ["json"] }]
+          : [{ name: "CSV", extensions: ["csv"] }];
+
+      const result = await dialog.showSaveDialog({
+        defaultPath: opts.defaultName,
+        filters,
+      });
+
+      if (result.canceled || !result.filePath) {
+        return { success: false };
+      }
+
+      fs.writeFileSync(result.filePath, opts.content, "utf-8");
+      return { success: true, filePath: result.filePath };
+    } catch (error) {
+      console.error("Export save file error:", error);
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : "Unknown error",
+      };
+    }
+  }
+);
+
+ipcMain.handle(
+  "ping-connection",
+  async (_event, uri: string, type: "mongodb" | "dynamodb") => {
+    const start = performance.now();
+    try {
+      if (type === "dynamodb") {
+        const client = new DynamoDBClient({
+          endpoint: uri,
+          region: "us-east-1",
+          credentials: { accessKeyId: "test", secretAccessKey: "test" },
+          requestHandler: { requestTimeout: 3000 } as any,
+        });
+        await client.send(new ListTablesCommand({ Limit: 1 }));
+        const latencyMs = Math.round(performance.now() - start);
+        return { success: true, latencyMs };
+      } else {
+        const client = new MongoClient(uri, {
+          serverSelectionTimeoutMS: 3000,
+          connectTimeoutMS: 3000,
+        });
+        try {
+          await client.db().admin().ping();
+          const latencyMs = Math.round(performance.now() - start);
+          return { success: true, latencyMs };
+        } finally {
+          await client.close();
+        }
+      }
+    } catch (error) {
+      const latencyMs = Math.round(performance.now() - start);
+      return {
+        success: false,
+        latencyMs,
+        error: error instanceof Error ? error.message : "Unknown error",
+      };
+    }
+  }
+);
+
+ipcMain.handle("get-env-vars", async (_event, keys: string[]) => {
+  const result: Record<string, string | undefined> = {};
+  for (const key of keys) {
+    result[key] = process.env[key];
+  }
+  return result;
+});
 
 // Quit when all windows are closed, except on macOS. There, it's common
 // for applications and their menu bar to stay active until the user quits
